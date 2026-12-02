@@ -36,13 +36,13 @@ import { startGame } from './lobby.js';
 import { PERSONALITIES, SURPRISE_DECKS, doctrineFor } from './aiPersona.js';
 import { mapMakerEnabled, canHostMaps } from './customMaps.js';
 import { normalizeMap, startWorlds, hostBlockers } from '../src/game/customMap.js';
+import { roomStub } from './roomStub.js';
 
 const json = (data, init = {}) => new Response(JSON.stringify(data), {
   ...init, headers: { 'content-type': 'application/json', ...(init.headers ?? {}) },
 });
 const err = (status, code, message) => json({ error: { code, message } }, { status });
 async function readJson(req) { try { return await req.json(); } catch { return null; } }
-const roomStub = (env, id) => env.ROOM.get(env.ROOM.idFromName(id));
 const GAME_ID_RE = /^[A-Za-z0-9_-]{6,32}$/;
 
 /** His speeds: Fast, Steady, Relaxed. */

@@ -759,10 +759,6 @@ async function currentSession(req, env) {
 
 // ---------- rooms ----------
 
-function roomStub(env, roomId) {
-  const id = env.ROOM.idFromName(roomId);
-  return env.ROOM.get(id);
-}
 
 async function handleListRooms(_req, env) {
   const rows = await env.DB
@@ -1492,6 +1488,7 @@ import * as solo from './solo.js';
 import * as aiEmpire from './aiEmpire.js';
 import * as trial from './trial.js';
 import { carryNamePools } from './namePoolHistory.js';
+import { roomStub } from './roomStub.js';
 
 const FEATURE_MODULES = [lobby, factions, messages, senate, trades, market, wars, tradeSummary, push, tradeRoutesV2, state, actions, fleets, discord, discordOauth, adminDashboard, studio, analytics, configAdmin, emailAdmin, emailLogin, store, skins, economy, devlog, widget, notifyActions, wearRequests, panel, gameFeed, customMaps, ending, discoveryOffers, invites, visits, profileAwards, missiles, saga, solo];
 
@@ -2037,7 +2034,7 @@ export default {
         if (rows.length > 0) {
           await Promise.all(rows.map(async (r) => {
             try {
-              const stub = env.ROOM.get(env.ROOM.idFromName(r.id));
+              const stub = roomStub(env, r.id);
               await stub.fetch('https://room/tick-now', {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },

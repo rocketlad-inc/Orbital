@@ -24,6 +24,7 @@ import { verifyPassword } from './auth.js';
 import { ensureCaptainFloor, ensureCaptains } from './captains.js';
 import { parseNamePools, serializeNamePools } from '../src/game/namePools.js';
 import { carryNamePools } from './namePoolHistory.js';
+import { roomStub } from './roomStub.js';
 
 // ---------- static catalog ----------
 //
@@ -3714,7 +3715,7 @@ async function handleLateJoin(req, env, ctx) {
   // Mirror the new member into the Room DO so presence/WS stays in sync,
   // and broadcast so other clients refresh their faction roster.
   try {
-    const stub = env.ROOM.get(env.ROOM.idFromName(gameId));
+    const stub = roomStub(env, gameId);
     await stub.fetch('https://room/notify', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

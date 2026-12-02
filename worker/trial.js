@@ -37,6 +37,7 @@ import { stampSignupSource } from './attribution.js';
 import { logEvent } from './analytics.js';
 import { SHIP_COMBAT_STATS } from './factions.js';
 import { tr, pickLocale, localeFromAcceptLanguage } from './i18n.js';
+import { roomStub } from './roomStub.js';
 
 const json = (data, init = {}) => new Response(JSON.stringify(data), {
   ...init, headers: { 'content-type': 'application/json', ...(init.headers ?? {}) },
@@ -198,7 +199,7 @@ export async function claimShadow(env, req, targetUserId, how = 'signup') {
     // The room's member list (the Durable Object's copy) follows.
     if (trial) {
       try {
-        await env.ROOM.get(env.ROOM.idFromName(trial.id)).fetch('https://room/member-renamed', {
+        await roomStub(env, trial.id).fetch('https://room/member-renamed', {
           method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ from, to: targetUserId }),
         });
@@ -244,7 +245,7 @@ async function wakeTrial(env, gameId, now = Date.now()) {
   ).bind(now, now, gameId).run();
   if (!(woke?.meta?.changes > 0)) return false;
   try {
-    await env.ROOM.get(env.ROOM.idFromName(gameId)).fetch('https://room/rearm', {
+    await roomStub(env, gameId).fetch('https://room/rearm', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gameId }),
     });
   } catch (e) { console.error('trial rearm failed', e); }

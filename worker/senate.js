@@ -29,6 +29,7 @@ import {
   ensureTerm, currentTerm, termTicksFor, shapeTerm, remainingInCycle,
 } from './senateTerms.js';
 import { tr, trn } from './i18n.js';
+import { roomStub } from './roomStub.js';
 
 export { WEIGHT_RULE };
 
@@ -1501,7 +1502,7 @@ async function handleCreateProposal(req, env, { params, session }) {
   // Broadcast so other clients show the new proposal immediately
   // (badge + toast) instead of waiting up to 5s for the next poll.
   try {
-    const stub = env.ROOM.get(env.ROOM.idFromName(gameId));
+    const stub = roomStub(env, gameId);
     await stub.fetch('https://room/notify', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -2255,7 +2256,7 @@ export async function resolveSenate(env, gameId, tick) {
           Date.now(),
         ).run();
       try {
-        const stub = env.ROOM.get(env.ROOM.idFromName(gameId));
+        const stub = roomStub(env, gameId);
         await stub.fetch('https://room/notify', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -2684,7 +2685,7 @@ export async function resolveSenate(env, gameId, tick) {
 
   if (opened > 0 || resolved > 0 || expired > 0) {
     try {
-      const stub = env.ROOM.get(env.ROOM.idFromName(gameId));
+      const stub = roomStub(env, gameId);
       await stub.fetch("https://room/notify", {
         method: "POST",
         headers: { "content-type": "application/json" },

@@ -39,6 +39,7 @@
 import { tr, trn, normalizeLocale } from './i18n.js';
 import { emailConfigured, sendEmail, layout, textLayout, esc, unsubscribeUrl, OPEN_PIXEL } from './email.js';
 import { joinableLobbies } from './matchmaking.js';
+import { roomStub } from './roomStub.js';
 
 export const WINBACK_AFTER_MS = 48 * 3600 * 1000;
 export const WINBACK_HOURLY_CAP = 20;
@@ -438,7 +439,7 @@ export async function cardDetails(env, room) {
   // game browser asks the same way, worker/lobby.js).
   let tickMs = DEFAULT_TICK_MS;
   try {
-    const res = await env.ROOM.get(env.ROOM.idFromName(room.id)).fetch('https://room/settings');
+    const res = await roomStub(env, room.id).fetch('https://room/settings');
     if (res.ok) tickMs = (await res.json()).tick_interval_ms || DEFAULT_TICK_MS;
   } catch { /* the default is what an untouched lobby runs at */ }
   return {

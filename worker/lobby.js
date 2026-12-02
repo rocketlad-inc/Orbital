@@ -24,6 +24,7 @@ import {
   STARTING_CAPTAINS, AVATAR_IDS, TRAIT_IDS, CAPTAIN_TRAITS,
   dealCaptainRoster, sanitizeCaptainRoster, ALLOW_FREE_TRAIT_CHOICE,
 } from './captains.js';
+import { roomStub } from './roomStub.js';
 
 const ROOM_ID_RE = /^[A-Za-z0-9_-]{6,32}$/;
 // Most players a game can seat (worker/index.js MAX_SEATS says the same).
@@ -128,9 +129,6 @@ function err(status, code, message) {
 }
 async function readJson(req) {
   try { return await req.json(); } catch { return null; }
-}
-function roomStub(env, roomId) {
-  return env.ROOM.get(env.ROOM.idFromName(roomId));
 }
 
 // ---------- shared helpers (exported for other agents) ----------

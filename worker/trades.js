@@ -22,6 +22,7 @@ import { cannotAfford } from './tradeAfford.js';
 import {
   factionTechLevels, gatingEnabled, hasFeature, lockedError,
 } from './researchUnlocks.js';
+import { roomStub } from './roomStub.js';
 
 const GAME_ID_RE    = /^[A-Za-z0-9_-]{6,32}$/;
 const TRADE_ID_RE   = /^[A-Za-z0-9_-]{6,64}$/;
@@ -92,7 +93,7 @@ export async function loadFaction(env, gameId, factionId) {
 // Best-effort live notification through the Room DO.
 export async function notifyRoom(env, gameId, payload) {
   try {
-    const stub = env.ROOM.get(env.ROOM.idFromName(gameId));
+    const stub = roomStub(env, gameId);
     await stub.fetch('https://room/notify', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

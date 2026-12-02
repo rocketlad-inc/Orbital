@@ -42,6 +42,7 @@ import {
   fulfilDeal, voidDeal, ASSET_TRADE_PREFIX, isPaymentDest, paymentDests,
   inFlightFor, deliveryPickup, payIntoDeal,
 } from './assetDeals.js';
+import { roomStub } from './roomStub.js';
 
 // Player-action endpoints: things the client wants the server to remember.
 //
@@ -2484,7 +2485,7 @@ async function handleTurnSettings(req, env, ctx) {
       .bind(nextAt, gameId)
       .run();
     try {
-      await env.ROOM.get(env.ROOM.idFromName(gameId)).fetch('https://room/tick-now', {
+      await roomStub(env, gameId).fetch('https://room/tick-now', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ force: false, gameId }),
@@ -2566,7 +2567,7 @@ async function handleTurnCommit(req, env, ctx) {
   const startTick = Number(game.current_tick ?? 0);
 
   try {
-    const stub = env.ROOM.get(env.ROOM.idFromName(gameId));
+    const stub = roomStub(env, gameId);
     // Cross-DO call via fetch with a synthetic URL the room knows about.
     // The room exposes /__internal/advance for this purpose (added below
     // in room.js handle() routing).
@@ -3612,7 +3613,7 @@ async function handleCreateTradeRoute(req, env, ctx) {
   // the route itself.
   let dispatched = false;
   try {
-    const res = await env.ROOM.get(env.ROOM.idFromName(gameId))
+    const res = await roomStub(env, gameId)
       .fetch('https://room/dispatch-route', {
         method: 'POST',
         body: JSON.stringify({ gameId, routeId }),
@@ -4791,7 +4792,7 @@ async function handleProposeAssetDeal(req, env, ctx) {
  *  pushes: the panels poll behind it. */
 async function pushMarketEvent(env, gameId, payload) {
   try {
-    const stub = env.ROOM.get(env.ROOM.idFromName(gameId));
+    const stub = roomStub(env, gameId);
     await stub.fetch('https://room/notify', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -7007,7 +7008,7 @@ async function handleEditChronicleFlavor(req, env, ctx) {
 
   // Nudge other clients to refresh sooner than their next poll.
   try {
-    await env.ROOM.get(env.ROOM.idFromName(gameId)).fetch('https://room/notify', {
+    await roomStub(env, gameId).fetch('https://room/notify', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ kind: 'chronicle', event: 'flavor_edited', entry_id: entryId }),

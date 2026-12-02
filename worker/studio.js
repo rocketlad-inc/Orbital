@@ -57,6 +57,7 @@ import { spawnSunGatePair, SUN_GATE_SYSTEMS, SUN_GATE_WARNING_TICKS, gateOrder, 
 import { MEGASTRUCTURES, MEGASTRUCTURE_KINDS, MEGA_MU, MEGA_MAX_HP, MEGA_BODY_TYPE, periodForRadius, angle0For, bodyPositionAt } from './megastructures.js';
 import { makeRouteMath } from './routeMath.js';
 import { launchKaiju, kaijuShipId, kaijuFactionId, kaijuCarcassId, KAIJU_UNKNOWN_FACTION } from './kaiju.js';
+import { roomStub } from './roomStub.js';
 
 function json(data, init = {}) {
   const headers = new Headers(init.headers);
@@ -107,7 +108,6 @@ function newInviteCode() {
   for (const b of bytes) out += alphabet[b % alphabet.length];
   return out;
 }
-const roomStub = (env, id) => env.ROOM.get(env.ROOM.idFromName(id));
 
 /** Seat the scene's factions in a fresh room through the real lobby and
  *  start it. Returns the game id. */

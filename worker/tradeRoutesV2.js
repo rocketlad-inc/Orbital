@@ -19,6 +19,7 @@ import { maySupplySite, excludedFundersOf, constructionPartners } from './megast
 import { factionTechLevels, gatingEnabled, hasFeature } from './researchUnlocks.js';
 import { holdLanding, landHoldStatement } from './landHold.js';
 import { tr, trn } from './i18n.js';
+import { roomStub } from './roomStub.js';
 
 const GAME_ID_RE  = /^[A-Za-z0-9_-]{6,32}$/;
 const ROUTE_ID_RE = /^[A-Za-z0-9_:.-]{6,80}$/;
@@ -69,7 +70,7 @@ async function currentTick(env, gameId) {
 // a failure here costs responsiveness, never the route itself.
 async function dispatchRoute(env, gameId, routeId) {
   try {
-    const res = await env.ROOM.get(env.ROOM.idFromName(gameId))
+    const res = await roomStub(env, gameId)
       .fetch('https://room/dispatch-route', {
         method: 'POST',
         body: JSON.stringify({ gameId, routeId }),

@@ -42,6 +42,7 @@
 
 import { QA_DOMAINS } from './analytics.js';
 import { tr } from './i18n.js';
+import { roomStub } from './roomStub.js';
 
 export const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
@@ -173,9 +174,6 @@ export async function findIdleLobbies(env, nowMs, opts = {}) {
 // Ending a game / closing a lobby
 // ---------------------------------------------------------------------------
 
-function roomStub(env, id) {
-  return env.ROOM.get(env.ROOM.idFromName(id));
-}
 
 /**
  * End a game for inactivity. Idempotent: a game that is not 'active' (already

@@ -10,6 +10,7 @@
 // recipient (dm/group), or any scope='broadcast' message in the game.
 
 import { tr } from './i18n.js';
+import { roomStub } from './roomStub.js';
 
 const GAME_ID_RE = /^[A-Za-z0-9_-]{6,32}$/;
 const MSG_ID_RE  = /^[A-Za-z0-9_-]{6,64}$/;
@@ -58,7 +59,7 @@ async function loadGame(env, gameId) {
 // since the notify route is owned by the Lobby agent and may not exist yet.
 async function notifyRoom(env, gameId, payload) {
   try {
-    const stub = env.ROOM.get(env.ROOM.idFromName(gameId));
+    const stub = roomStub(env, gameId);
     await stub.fetch('https://room/notify', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

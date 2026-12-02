@@ -20,6 +20,7 @@ import { SHIP_ENGINE_G, BRAKE_MUL, MAX_ENGINE_G, RAMP_TICKS, GROWTH_TAU } from '
 import { hostilePairs } from './wars.js';
 import { allyIdsQuery } from './allies.js';
 import { readSchedule } from './tickSchedule.js';
+import { roomStub } from './roomStub.js';
 
 // GET /api/games/:gameId/state — full renderer snapshot.
 //
@@ -496,7 +497,7 @@ async function handleGetState(req, env, ctx) {
   const isOverdue = game.next_tick_at != null && Date.now() > game.next_tick_at + 1000;
   const isOrphaned = game.next_tick_at == null;
   if (isActive && (isOverdue || isOrphaned)) {
-    const stub = env.ROOM.get(env.ROOM.idFromName(game.id));
+    const stub = roomStub(env, game.id);
     stub.fetch('https://room/tick-now', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
