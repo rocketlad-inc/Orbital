@@ -7322,7 +7322,7 @@ UPDATE campaign_visits SET trial_user_id = signup_user_id, signup_user_id = NULL
 
 ALTER TABLE games ADD COLUMN no_cull INTEGER NOT NULL DEFAULT 0;
 
-UPDATE games SET no_cull = 1 WHERE id = 'Kai68RfB5BhV';
+UPDATE games SET no_cull = 1 WHERE id IN ('Kai68RfB5BhV', 'ij9VVSf4t5d4');
 
 CREATE TABLE IF NOT EXISTS cull_log (
   id               TEXT NOT NULL,
@@ -7343,5 +7343,63 @@ CREATE TABLE IF NOT EXISTS cull_runs (
   lobbies_left   INTEGER NOT NULL DEFAULT 0,
   note           TEXT
 );
+` },
+  { name: "0191_hot_query_indexes.sql", sql: `-- Indexes for the two hottest D1 reads (Cloudflare invoice 2026-11-24: $471 of rows read).
+--
+-- turnDigest reads faction_economy_ticks by (game_id, tick_number). The only index led
+-- (game_id, faction_id, tick_number), so every lookup scanned the game's whole ledger:
+-- ~550k rows per call on staging, growing every tick.
+CREATE INDEX IF NOT EXISTS idx_econ_game_tick ON faction_economy_ticks (game_id, tick_number);
+
+-- The build queue had no full index leading with game_id (idx_build_queue_completion is
+-- partial and keyed on completes_at_tick), so the per-tick "waiting"/"building" lookups
+-- and the ship-name UNION scanned the whole table.
+CREATE INDEX IF NOT EXISTS idx_build_queue_game_status
+  ON game_body_build_queue (game_id, status, body_id, faction_id);
+` },
+  { name: "0192_build_queue_backlog.sql", sql: `-- Computer empires' runaway build backlog (Nov 2026 D1 bill, follow-up to 0191).
+--
+-- A full yard queues an order as 'waiting' instead of refusing it, and the solo
+-- bots (aiEmpire.js) ordered up to five hulls every few ticks with no cap: prod
+-- solo games held 22,488 / 16,177 / 4,868 waiting orders, re-read every tick.
+-- aiEmpire.js now keeps at most MAX_WAITING_ORDERS (2) waiting per yard.
+--
+-- 1. Live-only index: a cancelled order keeps status 'waiting', so without the
+--    partial index the hot "waiting"/"building" lookups still read every
+--    cancelled row. Every hot lookup filters cancelled_at_tick IS NULL.
+CREATE INDEX IF NOT EXISTS idx_build_queue_live
+  ON game_body_build_queue (game_id, status, body_id, faction_id)
+  WHERE cancelled_at_tick IS NULL;
+
+-- 2. Cancel the stuck backlog of COMPUTER empires in ACTIVE games, keeping the
+--    two oldest waiting orders per empire per yard (what the new cap keeps), so
+--    each yard builds exactly as before. No refund: these orders could never
+--    have reached the front of the queue. People's orders are not touched.
+--    Idempotent: a second run finds nothing past the first two.
+UPDATE game_body_build_queue
+   SET cancelled_at_tick = (SELECT g.current_tick FROM games g WHERE g.id = game_body_build_queue.game_id)
+ WHERE status = 'waiting'
+   AND cancelled_at_tick IS NULL
+   AND game_id IN (SELECT id FROM games WHERE status = 'active')
+   AND faction_id IN (SELECT id FROM game_factions WHERE ai_doctrine IS NOT NULL)
+   AND id NOT IN (
+     SELECT id FROM (
+       SELECT id, ROW_NUMBER() OVER (PARTITION BY game_id, faction_id, body_id ORDER BY queued_at_tick, id) AS rn
+         FROM game_body_build_queue
+        WHERE status = 'waiting' AND cancelled_at_tick IS NULL
+     ) WHERE rn <= 2
+   );
+` },
+  { name: "0193_solo_host_seen.sql", sql: `-- Solo games pause when their player has been gone an hour (worker/trial.js
+-- sweepIdleSolo). Games made before that never recorded when their player
+-- was there: fill it from the player's latest session, once. Idempotent
+-- (only fills blanks).
+UPDATE games
+   SET host_seen_ms = COALESCE(
+         (SELECT MAX(s.last_seen_at) FROM game_factions f
+            JOIN sessions s ON s.user_id = f.user_id
+           WHERE f.game_id = games.id),
+         started_at, created_at)
+ WHERE solo = 1 AND status = 'active' AND host_seen_ms IS NULL;
 ` },
 ];

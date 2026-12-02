@@ -97,6 +97,7 @@ await trial.sweepIdleTrials(env);
 check('a trial nobody has seen for 4 minutes pauses', autoPaused(await game(a.gameId)), await game(a.gameId));
 
 // ---- 4. a saved trial is an ordinary solo game ----------------------------
+// (It pauses by the SOLO rule, after an hour, not the trial's 3 minutes.)
 const made = await call('POST', '/api/auth/signup', {
   cookie: a.cookie,
   body: { email: 'leaver@players.org', password: 'password123', display_name: 'Leaver' },
@@ -108,6 +109,43 @@ await trial.sweepIdleTrials(env);
 check('the idle sweep never pauses a saved trial', running(await game(a.gameId)), await game(a.gameId));
 const savedLeave = await call('POST', `/api/games/${a.gameId}/trial-leave`, { cookie: made.cookie });
 check('nor does closing the page once it is saved', savedLeave.data?.paused === false && running(await game(a.gameId)), { savedLeave, g: await game(a.gameId) });
+
+// ---- 5. an ordinary solo game: an hour without its player, then it holds --
+const seen = (ms) => DB.prepare('UPDATE games SET host_seen_ms = ? WHERE id = ?').bind(ms, a.gameId).run();
+await seen(Date.now() - 59 * 60_000);
+await trial.sweepIdleSolo(env);
+check('a solo game keeps running for 59 minutes without its player', running(await game(a.gameId)), await game(a.gameId));
+await seen(Date.now() - 61 * 60_000);
+await trial.sweepIdleSolo(env);
+check('...and pauses after an hour', autoPaused(await game(a.gameId)), await game(a.gameId));
+// Their next /state wakes it (the once-a-minute throttle has lapsed).
+await DB.prepare('UPDATE sessions SET last_seen_at = ? WHERE user_id = ?').bind(Date.now() - 3 * 3600_000, made.data.user.id).run();
+await call('GET', `/api/games/${a.gameId}/state`, { cookie: made.cookie });
+check('the player looking at it wakes it, running', running(await game(a.gameId)), await game(a.gameId));
+const noted = (await DB.prepare('SELECT host_seen_ms AS m FROM games WHERE id = ?').bind(a.gameId).first()).m;
+check('and notes that they are there', Date.now() - noted < 5_000, `${noted}`);
+
+// Their own pause is never undone, nor made into an auto one.
+await DB.prepare('UPDATE games SET paused = 1, auto_paused = 0, next_tick_at = NULL, host_seen_ms = 0 WHERE id = ?').bind(a.gameId).run();
+await trial.sweepIdleSolo(env);
+await trial.touchSolo(env, a.gameId, made.data.user.id);
+const own = await game(a.gameId);
+check('a pause the player chose stays theirs', own.paused === 1 && own.auto_paused === 0, own);
+
+// Migration 0193 fills the blank for games made before this, from the
+// player's latest session, so one being played today is not paused.
+await DB.prepare('UPDATE games SET paused = 0, host_seen_ms = NULL, next_tick_at = ? WHERE id = ?').bind(Date.now() + 30_000, a.gameId).run();
+await trial.sweepIdleSolo(env);
+check('a game with no record yet is left running, not guessed at', running(await game(a.gameId)), await game(a.gameId));
+const m = MIGRATIONS.find(x => x.name.startsWith('0193'));
+const recent = Date.now() - 2_000;
+await DB.prepare('UPDATE sessions SET last_seen_at = ? WHERE user_id = ?').bind(recent, made.data.user.id).run();
+DB.db.exec(m.sql);
+const filled = (await DB.prepare('SELECT host_seen_ms AS m FROM games WHERE id = ?').bind(a.gameId).first()).m;
+check('0193 fills it from the player\'s latest session', filled === recent, `${filled} vs ${recent}`);
+DB.db.exec(m.sql);
+await trial.sweepIdleSolo(env);
+check('so a game played today keeps running (and the migration is safe to repeat)', running(await game(a.gameId)), await game(a.gameId));
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
 process.exit(failures ? 1 : 0);

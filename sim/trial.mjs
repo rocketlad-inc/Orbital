@@ -278,17 +278,21 @@ check('the room renames the seat (no "room full" on reconnect)', !!mem[realId] &
 
 // ---- 6. idle -------------------------------------------------------------------
 const r3 = await trial.handleStart(req(null, '5.5.5.5'), env, null);
-const G3 = (await r3.json()).game_id;
+const j3 = await r3.json();
+const G3 = j3.game_id, U3 = j3.user.id;
 await DB.prepare('UPDATE games SET paused = 0 WHERE id = ?').bind(G3).run(); // the tutorial started its clock
 await DB.prepare('UPDATE games SET host_seen_ms = ? WHERE id = ?').bind(Date.now() - 16 * 60_000, G3).run();
 await trial.sweepIdleTrials(env);
 let g3 = await DB.prepare('SELECT paused, auto_paused, next_tick_at FROM games WHERE id = ?').bind(G3).first();
 check('a trial nobody plays for 15 minutes pauses', g3.paused === 1 && g3.auto_paused === 1 && g3.next_tick_at == null, JSON.stringify(g3));
-await trial.touchTrial(env, G3);
+await trial.touchSolo(env, G3, 'somebody-else');
+g3 = await DB.prepare('SELECT paused FROM games WHERE id = ?').bind(G3).first();
+check('someone without a seat does not wake it', g3.paused === 1);
+await trial.touchSolo(env, G3, U3);
 g3 = await DB.prepare('SELECT paused, auto_paused, next_tick_at FROM games WHERE id = ?').bind(G3).first();
 check('and wakes when they come back', g3.paused === 0 && g3.auto_paused === 0 && g3.next_tick_at > Date.now(), JSON.stringify(g3));
 await DB.prepare('UPDATE games SET paused = 1, auto_paused = 0, host_seen_ms = 0 WHERE id = ?').bind(G3).run();
-await trial.touchTrial(env, G3);
+await trial.touchSolo(env, G3, U3);
 g3 = await DB.prepare('SELECT paused FROM games WHERE id = ?').bind(G3).first();
 check('a pause the player chose is theirs (no auto-wake)', g3.paused === 1);
 

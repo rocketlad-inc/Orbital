@@ -148,9 +148,9 @@ export async function createSoloGame(env, userId, body, { trial = false, session
     .prepare(`UPDATE game_factions SET ai_doctrine = ?, ai_personality = ?, ai_personality_shown = ?
                WHERE game_id = ? AND user_id = ?`)
     .bind(seatsAi[i].doctrine, seatsAi[i].personality, seatsAi[i].shown, id, u.id)));
-  if (trial) {
-    await env.DB.prepare('UPDATE games SET trial = 1, host_seen_ms = ? WHERE id = ?').bind(Date.now(), id).run();
-  }
+  // host_seen_ms from birth: the idle sweep (trial.js) reads it.
+  await env.DB.prepare('UPDATE games SET trial = ?, host_seen_ms = ? WHERE id = ?')
+    .bind(trial ? 1 : 0, Date.now(), id).run();
   return { id, rivals, difficulty, speed };
 }
 

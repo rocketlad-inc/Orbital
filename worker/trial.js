@@ -23,6 +23,8 @@
 // it is not a signup in the dashboard until it is saved (analytics.js
 // QA_DOMAINS).
 //
+// An ordinary solo game does the same after SOLO_IDLE_MS (sweepIdleSolo).
+//
 // A trial nobody is playing pauses, so computer empires do not play for
 // nobody all night: at once when the player closes the page (leaveTrial),
 // else after TRIAL_IDLE_MS without them (the cron's sweepIdleTrials). It
@@ -221,11 +223,16 @@ export async function claimShadow(env, req, targetUserId, how = 'signup') {
   }
 }
 
-/** The trial player is here: note it (once a minute, from the /state
- *  poll), and wake a trial the idle sweep paused. */
-export async function touchTrial(env, gameId, now = Date.now()) {
+/** A player of a solo or trial game is here: note it (once a minute, from
+ *  their /state poll), and wake a game the idle sweep paused. Only someone
+ *  with a seat in it counts: a visitor looking does not restart it. */
+export async function touchSolo(env, gameId, userId, now = Date.now()) {
+  const seated = await env.DB.prepare('SELECT 1 AS x FROM game_factions WHERE game_id = ? AND user_id = ?')
+    .bind(gameId, userId).first();
+  if (!seated) return;
   if (await wakeTrial(env, gameId, now)) return;
-  await env.DB.prepare('UPDATE games SET host_seen_ms = ? WHERE id = ? AND trial = 1').bind(now, gameId).run();
+  await env.DB.prepare('UPDATE games SET host_seen_ms = ? WHERE id = ? AND (solo = 1 OR trial = 1)')
+    .bind(now, gameId).run();
 }
 
 /** Undo an auto-pause (the idle sweep's or leaveTrial's); true if it woke. */
@@ -233,7 +240,7 @@ async function wakeTrial(env, gameId, now = Date.now()) {
   const woke = await env.DB.prepare(
     `UPDATE games SET paused = 0, auto_paused = 0, host_seen_ms = ?,
             next_tick_at = ? + COALESCE(tick_interval_ms, 30000), state_version = state_version + 1
-      WHERE id = ? AND trial = 1 AND auto_paused = 1`,
+      WHERE id = ? AND (solo = 1 OR trial = 1) AND status = 'active' AND auto_paused = 1`,
   ).bind(now, now, gameId).run();
   if (!(woke?.meta?.changes > 0)) return false;
   try {
@@ -247,7 +254,7 @@ async function wakeTrial(env, gameId, now = Date.now()) {
 /** The trial player closed the page (POST /api/games/:id/trial-leave, a
  *  keepalive fetch on pagehide): pause now, the same pause the idle sweep
  *  makes. Their session's last_seen_at is cleared so the very next /state
- *  (a reload, or another tab) runs touchTrial and wakes it, instead of
+ *  (a reload, or another tab) runs touchSolo and wakes it, instead of
  *  waiting out the once-a-minute throttle. A pause the player chose stays
  *  theirs, and only the trial's own player can pause it. */
 export async function leaveTrial(env, gameId, session) {
@@ -272,4 +279,26 @@ export async function sweepIdleTrials(env, now = Date.now()) {
         AND EXISTS (SELECT 1 FROM game_factions f JOIN users u ON u.id = f.user_id
                      WHERE f.game_id = games.id AND u.shadow = 1)`,
   ).bind(now - TRIAL_IDLE_MS).run();
+}
+
+/** An ordinary solo game pauses after this long without its player. */
+export const SOLO_IDLE_MS = 60 * 60_000;
+
+/**
+ * The cron: pause solo games nobody is playing. Computer empires were
+ * ticking every 30 seconds or 2 minutes for players days gone, and a room
+ * is billed for every second of every tick (Durable Objects hit the
+ * account's spend cap, 2026-12-02). Nothing is lost: the whole game holds
+ * still and resumes on the player's next look. A pause the player chose
+ * stays theirs. Unsaved trials keep their own, shorter rule above.
+ * host_seen_ms NULL (never noted) is left running rather than guessed at;
+ * migration 0193 filled it for the games that predate this.
+ */
+export async function sweepIdleSolo(env, now = Date.now()) {
+  const res = await env.DB.prepare(
+    `UPDATE games SET paused = 1, auto_paused = 1, next_tick_at = NULL, state_version = state_version + 1
+      WHERE status = 'active' AND solo = 1 AND COALESCE(paused, 0) = 0
+        AND host_seen_ms < ?`,
+  ).bind(now - SOLO_IDLE_MS).run();
+  return res?.meta?.changes ?? 0;
 }

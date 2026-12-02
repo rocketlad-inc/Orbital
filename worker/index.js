@@ -2060,6 +2060,9 @@ export default {
       // Trials nobody is playing pause (trial.js); they wake on return.
       try { await trial.sweepIdleTrials(env); }
       catch (e) { console.error('trial idle sweep failed', e); }
+      // Solo games nobody is playing pause too: every tick of theirs is billed.
+      try { await trial.sweepIdleSolo(env); }
+      catch (e) { console.error('solo idle sweep failed', e); }
 
       // Games and lobbies nobody has touched for 15 days end (worker/cull.js).
       // Hourly, claimed in D1, off on staging, behind a kill switch, and
@@ -2401,8 +2404,8 @@ export default {
                 userId: session.user_id,
                 kind: 'heartbeat',
               });
-              // A trial player is here: keep their game awake (trial.js).
-              if (Number(session.shadow) === 1 && gm) await trial.touchTrial(env, decodeURIComponent(gm[1]), now);
+              // A solo or trial player is here: keep their game awake (trial.js).
+              if (gm) await trial.touchSolo(env, decodeURIComponent(gm[1]), session.user_id, now);
             })();
             if (execCtx?.waitUntil) execCtx.waitUntil(touch); else await touch;
           } catch (e) { console.error('last_seen touch failed', e); }
